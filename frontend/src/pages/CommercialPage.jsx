@@ -108,7 +108,7 @@ export const CommercialPage = () => {
         <div className="flex items-center justify-between mb-8 pb-4 border-b border-slate-200">
           <div>
             <h2 className="text-xl font-bold text-[#102B50] font-heading">
-              Commercial Properties ({filteredCommercial.length} of {allCommercial.length})
+              Commercial Properties ({filteredCommercial.length} of {ALL_COMMERCIAL.length})
             </h2>
             <p className="text-xs text-slate-500">
               Large-efficiency floor plates, dedicated IT power backup & multi-level parking

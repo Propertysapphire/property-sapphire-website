@@ -108,7 +108,7 @@ export const VillasPage = () => {
         <div className="flex items-center justify-between mb-8 pb-4 border-b border-slate-200">
           <div>
             <h2 className="text-xl font-bold text-[#102B50] font-heading">
-              Luxury Villa Estates ({filteredVillas.length} of {allVillas.length})
+              Luxury Villa Estates ({filteredVillas.length} of {ALL_VILLAS.length})
             </h2>
             <p className="text-xs text-slate-500">
               Low-density gated communities with private clubhouse amenities

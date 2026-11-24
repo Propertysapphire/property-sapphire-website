@@ -117,7 +117,7 @@ export const FlatsPage = () => {
         <div className="flex items-center justify-between mb-8 pb-4 border-b border-slate-200">
           <div>
             <h2 className="text-xl font-bold text-[#102B50] font-heading">
-              Residential Projects ({filteredFlats.length} of {allFlats.length})
+              Residential Projects ({filteredFlats.length} of {ALL_FLATS.length})
             </h2>
             <p className="text-xs text-slate-500">
               Verified legal approvals & immediate/ongoing possession status

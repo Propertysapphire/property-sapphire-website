@@ -108,7 +108,7 @@ export const PlotsPage = () => {
         <div className="flex items-center justify-between mb-8 pb-4 border-b border-slate-200">
           <div>
             <h2 className="text-xl font-bold text-[#102B50] font-heading">
-              Plotted Developments ({filteredPlots.length} of {allPlots.length})
+              Plotted Developments ({filteredPlots.length} of {ALL_PLOTS.length})
             </h2>
             <p className="text-xs text-slate-500">
               Clear statutory land titles with asphalt roads, underground cabling & water lines
