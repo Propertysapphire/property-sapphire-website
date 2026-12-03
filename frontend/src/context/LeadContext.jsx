@@ -22,20 +22,14 @@ export const LeadProvider = ({ children }) => {
       (leadData.location || '').trim() || 'Bengaluru Prime Destinations';
     const trimmedMessage = (leadData.message || '').trim();
 
-    const messageParts = [
-      `Category: ${resolvedCategory}`,
-      `Property: ${resolvedPropertyName}`,
-      `Preferred Location: ${resolvedLocation}`,
-    ];
-    if (trimmedMessage) {
-      messageParts.push(`Message: ${trimmedMessage}`);
-    }
-
     const payload = {
       customer_name: (leadData.fullName || '').trim(),
       email: (leadData.email || '').trim(),
       phone: (leadData.phone || '').trim(),
-      message: messageParts.join(' | ').slice(0, 2000),
+      property_category: resolvedCategory,
+      preferred_location: resolvedLocation,
+      property_name: resolvedPropertyName,
+      message: trimmedMessage || null,
     };
 
     const response = await submitEnquiry(payload);
