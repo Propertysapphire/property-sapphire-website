@@ -86,17 +86,19 @@ export const EnquiryModal = () => {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!validate()) return;
 
     setIsSubmitting(true);
+    setErrors((prev) => ({ ...prev, form: null }));
 
-    setTimeout(() => {
+    try {
       const cleanPhone = phone.replace(/[\s\-+()]/g, '');
-      const formattedPhone = cleanPhone.length === 10 ? `+91 ${cleanPhone}` : phone;
+      const formattedPhone = cleanPhone.length === 10 ? `+91 ${cleanPhone}` : phone.trim();
 
-      const created = addLead({
+      const created = await addLead({
         fullName: fullName.trim(),
         email: email.trim(),
         phone: formattedPhone,
@@ -107,9 +109,21 @@ export const EnquiryModal = () => {
       });
 
       setSubmittedLead(created);
-      setIsSubmitting(false);
+      setFullName('');
+      setEmail('');
+      setPhone('');
+      setLocation('');
+      setMessage('');
+      setErrors({});
       showToast(`Enquiry registered! Reference: ${created.id}`, 'success');
-    }, 600);
+    } catch (error) {
+      const errorMessage =
+        error?.message || 'Unable to submit your enquiry right now. Please try again.';
+      setErrors((prev) => ({ ...prev, form: errorMessage }));
+      showToast(errorMessage, 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleReset = () => {

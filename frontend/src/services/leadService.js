@@ -34,8 +34,8 @@ export const isDuplicateSubmission = (newLeadData, existingSubmissions = []) => 
  */
 export const registerEnquiry = (leadData) => {
   const year = new Date().getFullYear();
-  const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const uniqueId = `PS-LEAD-${year}-${randomSuffix}`;
+  const suffix = leadData.backendId ?? Math.floor(1000 + Math.random() * 9000);
+  const uniqueId = `PS-LEAD-${year}-${suffix}`;
   const now = new Date();
   const formattedDate = `${now.toLocaleDateString('en-IN', {
     year: 'numeric',

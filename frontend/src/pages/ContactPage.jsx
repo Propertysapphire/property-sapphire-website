@@ -52,17 +52,18 @@ export const ContactPage = () => {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!validate()) return;
 
     setIsSubmitting(true);
 
-    setTimeout(() => {
+    try {
       const cleanPhone = phone.replace(/[\s\-+()]/g, '');
-      const formattedPhone = cleanPhone.length === 10 ? `+91 ${cleanPhone}` : phone;
+      const formattedPhone = cleanPhone.length === 10 ? `+91 ${cleanPhone}` : phone.trim();
 
-      const created = addLead({
+      const created = await addLead({
         fullName: fullName.trim(),
         email: email.trim(),
         phone: formattedPhone,
@@ -73,9 +74,20 @@ export const ContactPage = () => {
       });
 
       setSubmittedLead(created);
-      setIsSubmitting(false);
+      setFullName('');
+      setEmail('');
+      setPhone('');
+      setLocation('');
+      setMessage('');
+      setErrors({});
       showToast(`Inquiry sent! Reference ID: ${created.id}`, 'success');
-    }, 600);
+    } catch (error) {
+      const errorMessage =
+        error?.message || 'Unable to submit your inquiry right now. Please try again.';
+      showToast(errorMessage, 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleReset = () => {

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { registerEnquiry, isDuplicateSubmission } from '../services/leadService';
+import { submitEnquiry } from '../services/api';
 
 const LeadContext = createContext(null);
 
@@ -13,8 +14,35 @@ export const LeadProvider = ({ children }) => {
     [recentEnquiries]
   );
 
-  const addLead = useCallback((leadData) => {
-    const newLead = registerEnquiry(leadData);
+  const addLead = useCallback(async (leadData) => {
+    const resolvedCategory = leadData.category || 'Flats';
+    const resolvedPropertyName =
+      (leadData.propertyName || '').trim() || 'General Portfolio Enquiry';
+    const resolvedLocation =
+      (leadData.location || '').trim() || 'Bengaluru Prime Destinations';
+    const trimmedMessage = (leadData.message || '').trim();
+
+    const messageParts = [
+      `Category: ${resolvedCategory}`,
+      `Property: ${resolvedPropertyName}`,
+      `Preferred Location: ${resolvedLocation}`,
+    ];
+    if (trimmedMessage) {
+      messageParts.push(`Message: ${trimmedMessage}`);
+    }
+
+    const payload = {
+      customer_name: (leadData.fullName || '').trim(),
+      email: (leadData.email || '').trim(),
+      phone: (leadData.phone || '').trim(),
+      message: messageParts.join(' | ').slice(0, 2000),
+    };
+
+    const response = await submitEnquiry(payload);
+    const newLead = registerEnquiry({
+      ...leadData,
+      backendId: response?.id,
+    });
     setRecentEnquiries((prev) => [newLead, ...prev]);
     return newLead;
   }, []);
