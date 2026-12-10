@@ -1,28 +1,132 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Send, CheckCircle2, MessageCircle, ShieldCheck, AlertCircle } from 'lucide-react';
 import { useModalContext } from '../../context/ModalContext';
 import { useLeadContext } from '../../context/LeadContext';
 import { useToast } from '../../context/ToastContext';
+import { fetchCategories, fetchProjects } from '../../services/api';
+import { getProjectCityNames, normalizeCityName } from '../../utils/locationUtils';
+import {
+  filterProjectsByCategory,
+  filterProjectsByLocation,
+  normalizePropertyCategory,
+} from '../../utils/propertySelectionUtils';
+import { ResponsiveDropdown } from '../common/ResponsiveDropdown';
 
 export const EnquiryModal = () => {
-  const { isEnquiryModalOpen, activePropertyName, activeCategory, closeEnquiryModal } =
-    useModalContext();
+  const {
+    isEnquiryModalOpen,
+    activePropertyName,
+    activeCategory,
+    activeMessage,
+    closeEnquiryModal,
+  } = useModalContext();
+
+  useEffect(() => {
+    if (!isEnquiryModalOpen) return undefined;
+
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousDocumentOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousDocumentOverflow;
+    };
+  }, [isEnquiryModalOpen]);
+
+  if (!isEnquiryModalOpen) return null;
+
+  return (
+    <EnquiryModalForm
+      key={JSON.stringify([activePropertyName, activeCategory, activeMessage])}
+      activePropertyName={activePropertyName}
+      activeCategory={activeCategory}
+      activeMessage={activeMessage}
+      closeEnquiryModal={closeEnquiryModal}
+    />
+  );
+};
+
+function EnquiryModalForm({
+  activePropertyName,
+  activeCategory,
+  activeMessage,
+  closeEnquiryModal,
+}) {
   const { addLead, checkDuplicate } = useLeadContext();
   const { showToast } = useToast();
+
+  const [categories, setCategories] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [loadingOptions, setLoadingOptions] = useState(true);
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [category, setCategory] = useState(activeCategory || 'Flats');
-  const [location, setLocation] = useState(activePropertyName ? 'Prime Bengaluru Location' : '');
-  const [propertyName, setPropertyName] = useState(activePropertyName || 'Property Sapphire Portfolio');
-  const [message, setMessage] = useState('');
+  const [category, setCategory] = useState(activeCategory || '');
+  const [location, setLocation] = useState('');
+  const [propertyName, setPropertyName] = useState(activePropertyName || '');
+  const [message, setMessage] = useState(activeMessage || '');
 
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedLead, setSubmittedLead] = useState(null);
+  const categoryProjects = filterProjectsByCategory(projects, category);
+  const availableLocations = getProjectCityNames(categoryProjects);
+  const matchingProjects = filterProjectsByLocation(categoryProjects, location);
 
-  if (!isEnquiryModalOpen) return null;
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.allSettled([
+      fetchCategories({ status: true, limit: 100 }, { signal: controller.signal }),
+      fetchProjects({ limit: 100 }, { signal: controller.signal }),
+    ]).then(([catRes, projRes]) => {
+      if (controller.signal.aborted) return;
+      const loadedCategories =
+        catRes.status === 'fulfilled' ? catRes.value?.items || [] : [];
+      const loadedProjects =
+        projRes.status === 'fulfilled' ? projRes.value?.items || [] : [];
+
+      if (catRes.status === 'fulfilled') {
+        setCategories(loadedCategories);
+      }
+      if (projRes.status === 'fulfilled') {
+        setProjects(loadedProjects);
+
+        const selectedProject = loadedProjects.find(
+          (project) => project.name === activePropertyName,
+        );
+        const selectedProjectCategory = selectedProject?.category?.name;
+        const selectedProjectMatchesCategory =
+          selectedProjectCategory &&
+          normalizePropertyCategory(selectedProjectCategory) ===
+            normalizePropertyCategory(activeCategory || '');
+        const requestedCategory = selectedProjectMatchesCategory
+          ? selectedProjectCategory
+          : activeCategory || '';
+        const matchingCategory = loadedCategories.find(
+          (item) =>
+            normalizePropertyCategory(item.name) ===
+            normalizePropertyCategory(requestedCategory),
+        );
+        setCategory(matchingCategory?.name || requestedCategory);
+
+        if (
+          selectedProjectCategory &&
+          !selectedProjectMatchesCategory
+        ) {
+          setPropertyName('');
+        } else if (selectedProject) {
+          setPropertyName(selectedProject.name);
+          setLocation(normalizeCityName(selectedProject.city));
+        }
+      }
+      setLoadingOptions(false);
+    });
+
+    return () => controller.abort();
+  }, [activeCategory, activePropertyName]);
 
   const validate = () => {
     const errs = {};
@@ -61,12 +165,7 @@ export const EnquiryModal = () => {
 
     // 6. Property Name (Required)
     if (!propertyName.trim()) {
-      errs.propertyName = 'Property name or general portfolio enquiry is required.';
-    }
-
-    // 7. Message (Required, at least 10 characters)
-    if (!message.trim() || message.trim().length < 10) {
-      errs.message = 'Please share your specific requirements or timeline (minimum 10 characters).';
+      errs.propertyName = 'Please select a property name.';
     }
 
     // Duplicate check
@@ -137,7 +236,7 @@ export const EnquiryModal = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#0A1D36]/80 backdrop-blur-sm transition-opacity">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#0A1D36]/80 backdrop-blur-sm transition-opacity overscroll-contain">
       <div className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/90 w-full max-w-xl overflow-hidden max-h-[94vh] flex flex-col transform transition-transform animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="bg-gradient-to-r from-[#0A1D36] via-[#102B50] to-[#174A85] text-white p-5 sm:p-6 relative shrink-0">
@@ -171,7 +270,7 @@ export const EnquiryModal = () => {
 
         {/* View 1: Form View */}
         {!submittedLead ? (
-          <div className="p-5 sm:p-6 overflow-y-auto flex-1">
+          <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain min-h-0 flex-1">
             {errors.form && (
               <div className="mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -268,46 +367,82 @@ export const EnquiryModal = () => {
               {/* Category & Preferred Location */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  <label
+                    id="enquiry-category-label"
+                    htmlFor="enquiry-category"
+                    className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1"
+                  >
                     Property Category <span className="text-red-500">*</span>
                   </label>
-                  <select
+                  <ResponsiveDropdown
+                    id="enquiry-category"
+                    labelId="enquiry-category-label"
                     value={category}
-                    onChange={(e) => {
-                      setCategory(e.target.value);
+                    options={categories.map((cat) => ({
+                      id: cat.id,
+                      value: cat.name,
+                      label: cat.name,
+                    }))}
+                    placeholder={
+                      loadingOptions ? 'Loading categories...' : 'Select a category...'
+                    }
+                    disabled={isSubmitting || loadingOptions}
+                    hasError={Boolean(errors.category)}
+                    onChange={(selectedCategory) => {
+                      setCategory(selectedCategory);
+                      setPropertyName('');
+                      const nextLocations = getProjectCityNames(
+                        filterProjectsByCategory(projects, selectedCategory),
+                      );
+                      if (
+                        location &&
+                        !nextLocations.includes(normalizeCityName(location))
+                      ) {
+                        setLocation('');
+                      }
                       if (errors.category) setErrors((prev) => ({ ...prev, category: null }));
                     }}
-                    disabled={isSubmitting}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-[#C6A15B]"
-                  >
-                    <option value="Flats">Flats & Apartments</option>
-                    <option value="Villas">Luxury Villas</option>
-                    <option value="Office Space">Commercial Offices</option>
-                    <option value="Plots">Residential Plots</option>
-                  </select>
+                  />
                   {errors.category && (
                     <p className="text-xs text-red-600 mt-1 font-medium">{errors.category}</p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  <label
+                    id="enquiry-location-label"
+                    htmlFor="enquiry-location"
+                    className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1"
+                  >
                     Preferred Location <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="text"
+                  <ResponsiveDropdown
+                    id="enquiry-location"
+                    labelId="enquiry-location-label"
                     value={location}
-                    onChange={(e) => {
-                      setLocation(e.target.value);
+                    options={availableLocations.map((city) => ({
+                      id: city,
+                      value: city,
+                      label: city,
+                    }))}
+                    placeholder={
+                      loadingOptions
+                        ? 'Loading locations...'
+                        : availableLocations.length
+                          ? 'Select a location...'
+                          : 'No locations available...'
+                    }
+                    disabled={
+                      isSubmitting ||
+                      loadingOptions ||
+                      availableLocations.length === 0
+                    }
+                    hasError={Boolean(errors.location)}
+                    onChange={(selectedLocation) => {
+                      setLocation(selectedLocation);
+                      setPropertyName('');
                       if (errors.location) setErrors((prev) => ({ ...prev, location: null }));
                     }}
-                    placeholder="e.g. Indiranagar, Bengaluru"
-                    disabled={isSubmitting}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs text-slate-800 focus:outline-none ${
-                      errors.location
-                        ? 'border-red-500 bg-red-50/50'
-                        : 'border-slate-200 focus:border-[#C6A15B]'
-                    }`}
                   />
                   {errors.location && (
                     <p className="text-xs text-red-600 mt-1 font-medium">{errors.location}</p>
@@ -315,25 +450,37 @@ export const EnquiryModal = () => {
                 </div>
               </div>
 
-              {/* Property Name */}
+              {/* Property Name Dropdown */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                <label
+                  id="enquiry-property-label"
+                  htmlFor="enquiry-property"
+                  className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1"
+                >
                   Property Name <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="text"
+                <ResponsiveDropdown
+                  id="enquiry-property"
+                  labelId="enquiry-property-label"
                   value={propertyName}
-                  onChange={(e) => {
-                    setPropertyName(e.target.value);
+                  options={matchingProjects.map((project) => ({
+                    id: project.id,
+                    value: project.name,
+                    label: project.name,
+                  }))}
+                  placeholder={
+                    loadingOptions
+                      ? 'Loading properties...'
+                      : category && matchingProjects.length === 0
+                        ? 'No properties in this category...'
+                        : 'Select a property...'
+                  }
+                  disabled={isSubmitting || loadingOptions}
+                  hasError={Boolean(errors.propertyName)}
+                  onChange={(selectedProperty) => {
+                    setPropertyName(selectedProperty);
                     if (errors.propertyName) setErrors((prev) => ({ ...prev, propertyName: null }));
                   }}
-                  placeholder="e.g. Prestige Kingfisher Towers"
-                  disabled={isSubmitting}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold text-[#174A85] bg-slate-50 focus:outline-none ${
-                    errors.propertyName
-                      ? 'border-red-500 bg-red-50/50'
-                      : 'border-slate-200 focus:border-[#C6A15B]'
-                  }`}
                 />
                 {errors.propertyName && (
                   <p className="text-xs text-red-600 mt-1 font-medium">{errors.propertyName}</p>
@@ -343,7 +490,7 @@ export const EnquiryModal = () => {
               {/* Message */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Enquiry Message & Requirements <span className="text-red-500">*</span>
+                  Enquiry Message & Requirements
                 </label>
                 <textarea
                   rows={2}
@@ -412,7 +559,7 @@ export const EnquiryModal = () => {
           </div>
         ) : (
           /* View 2: Enquiry Success Screen */
-          <div className="p-6 sm:p-8 text-center flex-1 overflow-y-auto">
+          <div className="p-6 sm:p-8 text-center flex-1 min-h-0 overflow-y-auto overscroll-contain">
             <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center mb-4">
               <CheckCircle2 className="w-9 h-9" />
             </div>

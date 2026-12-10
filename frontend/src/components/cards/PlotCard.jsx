@@ -10,6 +10,9 @@ export const PlotCard = ({ plot, className = '' }) => {
 
   if (!plot) return null;
 
+  const hasAvailableSizes = Boolean(plot.availableSizes?.trim());
+  const hasApprovals = Boolean(plot.approvals?.trim());
+
   return (
     <div
       className={`rounded-2xl border border-slate-200/90 overflow-hidden bg-white shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 flex flex-col justify-between group ${className}`}
@@ -25,7 +28,7 @@ export const PlotCard = ({ plot, className = '' }) => {
             <StatusBadge status={plot.status} statusType={plot.statusType} />
           </div>
 
-          <Link to={`/property/${plot.id}`} className="block">
+          <Link to={`/properties/${plot.id}`} className="block">
             <h3 className="text-xl font-bold text-[#102B50] group-hover:text-[#174A85] transition-colors mb-1.5 font-heading">
               {plot.name}
             </h3>
@@ -36,17 +39,24 @@ export const PlotCard = ({ plot, className = '' }) => {
             <span>{plot.location}</span>
           </p>
 
-          {/* Plot Sizes & Approvals */}
-          <div className="p-2.5 rounded-lg bg-emerald-50/50 border border-emerald-100 text-xs mb-3 space-y-1">
-            <div className="flex justify-between items-center">
-              <span className="text-slate-500 font-medium">Available Sizes:</span>
-              <span className="font-bold text-[#102B50]">{plot.availableSizes}</span>
+          {(hasAvailableSizes || hasApprovals) && (
+            <div className="p-2.5 rounded-lg bg-emerald-50/50 border border-emerald-100 text-xs mb-3 space-y-1">
+              {hasAvailableSizes && (
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500 font-medium">Available Sizes:</span>
+                  <span className="font-bold text-[#102B50]">{plot.availableSizes}</span>
+                </div>
+              )}
+              {hasApprovals && (
+                <div
+                  className={`text-[11px] text-emerald-800 font-semibold truncate ${hasAvailableSizes ? 'pt-1 border-t border-emerald-100/60' : ''} flex items-center`}
+                >
+                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5" />
+                  <span>{plot.approvals}</span>
+                </div>
+              )}
             </div>
-            <div className="text-[11px] text-emerald-800 font-semibold truncate pt-1 border-t border-emerald-100/60 flex items-center">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5" />
-              <span>{plot.approvals}</span>
-            </div>
-          </div>
+          )}
 
           <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed mb-4">
             {plot.description}
@@ -85,7 +95,7 @@ export const PlotCard = ({ plot, className = '' }) => {
 
           <div className="flex items-center gap-2">
             <Link
-              to={`/property/${plot.id}`}
+              to={`/properties/${plot.id}`}
               className="px-3.5 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors whitespace-nowrap"
             >
               View Details
@@ -93,7 +103,7 @@ export const PlotCard = ({ plot, className = '' }) => {
 
             <button
               type="button"
-              onClick={() => openEnquiryModal(plot.name, 'Plots')}
+              onClick={() => openEnquiryModal(plot.name, plot.category || 'Plots')}
               className="px-3.5 py-2 rounded-lg bg-[#102B50] hover:bg-[#174A85] text-white text-xs font-bold tracking-wide transition-all shadow hover:shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <span>Get Best Price</span>

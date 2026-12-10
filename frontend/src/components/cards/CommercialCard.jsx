@@ -9,6 +9,9 @@ export const CommercialCard = ({ commercial, className = '' }) => {
 
   if (!commercial) return null;
 
+  const hasAvailableArea = Boolean(commercial.availableArea?.trim());
+  const hasParking = Boolean(commercial.parking?.trim());
+
   return (
     <div
       className={`rounded-2xl border border-slate-200/90 overflow-hidden bg-white shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 flex flex-col justify-between group ${className}`}
@@ -26,7 +29,7 @@ export const CommercialCard = ({ commercial, className = '' }) => {
             </span>
           </div>
 
-          <Link to={`/property/${commercial.id}`} className="block">
+          <Link to={`/properties/${commercial.id}`} className="block">
             <h3 className="text-xl font-bold text-[#102B50] group-hover:text-[#174A85] transition-colors mb-1.5 font-heading">
               {commercial.name}
             </h3>
@@ -37,17 +40,22 @@ export const CommercialCard = ({ commercial, className = '' }) => {
             <span>{commercial.location}</span>
           </p>
 
-          {/* Space Specs */}
-          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs mb-3 space-y-1">
-            <div className="flex justify-between">
-              <span className="text-slate-400 font-medium">Available Floor Area:</span>
-              <span className="font-bold text-[#102B50]">{commercial.availableArea}</span>
+          {(hasAvailableArea || hasParking) && (
+            <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs mb-3 space-y-1">
+              {hasAvailableArea && (
+                <div className="flex justify-between">
+                  <span className="text-slate-400 font-medium">Available Floor Area:</span>
+                  <span className="font-bold text-[#102B50]">{commercial.availableArea}</span>
+                </div>
+              )}
+              {hasParking && (
+                <div className="flex justify-between">
+                  <span className="text-slate-400 font-medium">Parking Availability:</span>
+                  <span className="font-bold text-slate-700">{commercial.parking}</span>
+                </div>
+              )}
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400 font-medium">Parking Availability:</span>
-              <span className="font-bold text-slate-700">{commercial.parking}</span>
-            </div>
-          </div>
+          )}
 
           <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed mb-4">
             {commercial.description}
@@ -86,7 +94,7 @@ export const CommercialCard = ({ commercial, className = '' }) => {
 
           <div className="flex items-center gap-2">
             <Link
-              to={`/property/${commercial.id}`}
+              to={`/properties/${commercial.id}`}
               className="px-3.5 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors whitespace-nowrap"
             >
               View Details
@@ -94,7 +102,7 @@ export const CommercialCard = ({ commercial, className = '' }) => {
 
             <button
               type="button"
-              onClick={() => openEnquiryModal(commercial.name, 'Office Space')}
+              onClick={() => openEnquiryModal(commercial.name, commercial.category || 'Commercial')}
               className="px-3.5 py-2 rounded-lg bg-[#102B50] hover:bg-[#174A85] text-white text-xs font-bold tracking-wide transition-all shadow hover:shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <span>Get Best Price</span>

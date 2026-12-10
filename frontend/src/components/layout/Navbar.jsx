@@ -14,6 +14,7 @@ export const Navbar = () => {
     { label: 'Villas', path: '/villas' },
     { label: 'Commercial', path: '/commercial' },
     { label: 'Plots', path: '/plots' },
+    { label: 'EMI Calculator', path: '/emi-calculator' },
     { label: 'About Us', path: '/about' },
     { label: 'Contact', path: '/contact' },
   ];

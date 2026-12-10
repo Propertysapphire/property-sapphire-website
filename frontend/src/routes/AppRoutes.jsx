@@ -8,9 +8,11 @@ const FlatsPage = lazy(() => import('../pages/FlatsPage'));
 const VillasPage = lazy(() => import('../pages/VillasPage'));
 const CommercialPage = lazy(() => import('../pages/CommercialPage'));
 const PlotsPage = lazy(() => import('../pages/PlotsPage'));
+const CategoryPage = lazy(() => import('../pages/CategoryPage'));
 const AboutPage = lazy(() => import('../pages/AboutPage'));
 const ContactPage = lazy(() => import('../pages/ContactPage'));
 const PropertyDetailPage = lazy(() => import('../pages/PropertyDetailPage'));
+const EmiCalculatorPage = lazy(() => import('../pages/EmiCalculatorPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
 
 // Elegant luxury page skeleton loader
@@ -44,8 +46,11 @@ export const AppRoutes = () => {
           <Route path="/villas" element={<VillasPage />} />
           <Route path="/commercial" element={<CommercialPage />} />
           <Route path="/plots" element={<PlotsPage />} />
+          <Route path="/category/:slug" element={<CategoryPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
+          <Route path="/emi-calculator" element={<EmiCalculatorPage />} />
+          <Route path="/properties/:id" element={<PropertyDetailPage />} />
           <Route path="/property/:id" element={<PropertyDetailPage />} />
           {/* Unknown routes display dedicated NotFoundPage */}
           <Route path="*" element={<NotFoundPage />} />

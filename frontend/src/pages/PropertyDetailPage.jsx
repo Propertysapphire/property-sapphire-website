@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
+  AlertCircle,
   MapPin,
   ShieldCheck,
   ArrowLeft,
@@ -13,13 +14,18 @@ import {
   ChevronLeft,
   ChevronRight,
   Layers,
+  Maximize2,
+  RefreshCw,
+  X,
 } from 'lucide-react';
 import LuxuryDivider from '../components/common/LuxuryDivider';
 import StatusBadge from '../components/common/StatusBadge';
 import PropertyCard from '../components/cards/PropertyCard';
+import HomeLoanEmiCalculator from '../components/sections/HomeLoanEmiCalculator';
 import { useModalContext } from '../context/ModalContext';
 import { useToast } from '../context/ToastContext';
-import PROPERTY_DATA from '../services/propertyData';
+import { fetchProjects, getProjectById, getProjectBySlug } from '../services/api';
+import { mapProjectToFrontend, matchCategoryBucket } from '../services/propertyMapper';
 
 export const PropertyDetailPage = () => {
   const { id } = useParams();
@@ -27,47 +33,98 @@ export const PropertyDetailPage = () => {
   const { showToast } = useToast();
 
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [property, setProperty] = useState(null);
+  const [relatedProperties, setRelatedProperties] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  // Combine all categories into one unified lookup
-  const allProperties = useMemo(() => {
-    return [
-      ...(PROPERTY_DATA?.flats || []),
-      ...(PROPERTY_DATA?.villas || []),
-      ...(PROPERTY_DATA?.commercial || []),
-      ...(PROPERTY_DATA?.plots || []),
-    ];
-  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
 
-  // Dynamically find property by ID
-  const property = useMemo(() => {
-    return allProperties.find((p) => p.id === id);
-  }, [allProperties, id]);
+    async function loadProperty() {
+      try {
+        const isNumeric = /^\d+$/.test(String(id || '').trim());
+        const raw = isNumeric
+          ? await getProjectById(Number(id), { signal })
+          : await getProjectBySlug(id, { signal });
 
-  // Find matching builder data
-  const builderData = useMemo(() => {
-    if (!property?.builder) return null;
-    return (
-      PROPERTY_DATA?.builders?.find(
-        (b) =>
-          b.name.toLowerCase() === property.builder.toLowerCase() ||
-          b.shortName.toLowerCase() === property.builder.toLowerCase() ||
-          property.builder.toLowerCase().includes(b.shortName.toLowerCase())
-      ) || null
-    );
-  }, [property]);
+        if (signal.aborted) return;
 
-  // Find 3 Related properties in same category (or same city), excluding current
-  const relatedProperties = useMemo(() => {
-    if (!property) return [];
-    const sameCategory = allProperties.filter(
-      (p) => p.category === property.category && p.id !== property.id
-    );
-    if (sameCategory.length >= 3) {
-      return sameCategory.slice(0, 3);
+        const mapped = mapProjectToFrontend(raw);
+        setProperty(mapped);
+        setActivePhotoIdx(0);
+        setLoading(false);
+
+        if (mapped?.categoryId) {
+          try {
+            const relRes = await fetchProjects(
+              { categoryId: mapped.categoryId, limit: 6 },
+              { signal },
+            );
+            if (!signal.aborted) {
+              const related = (relRes?.items || [])
+                .map(mapProjectToFrontend)
+                .filter((p) => p && p.id !== mapped.id)
+                .slice(0, 3);
+              setRelatedProperties(related);
+            }
+          } catch {
+            // Non-blocking for main property view
+          }
+        }
+      } catch (err) {
+        if (signal.aborted) return;
+        if (err?.status === 404) {
+          setProperty(null);
+          setError(null);
+        } else {
+          setError(err?.message || 'Unable to load property details.');
+        }
+        setLoading(false);
+      }
     }
-    const otherProperties = allProperties.filter((p) => p.id !== property.id);
-    return otherProperties.slice(0, 3);
-  }, [allProperties, property]);
+
+    loadProperty();
+    return () => controller.abort();
+  }, [id, refreshTick]);
+
+  const builderData = property?.builderObj || null;
+
+  if (loading) {
+    return (
+      <div className="min-h-[60vh] max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-6">
+        <div className="h-44 rounded-3xl bg-slate-200/70 animate-pulse" />
+        <div className="h-96 rounded-3xl bg-slate-100 animate-pulse" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center bg-slate-50">
+        <AlertCircle className="w-14 h-14 text-rose-500 mb-4" />
+        <h2 className="text-2xl font-bold text-[#102B50] font-heading mb-2">
+          Unable to Load Property
+        </h2>
+        <p className="text-xs text-slate-500 mb-6 max-w-md mx-auto">{error}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            setError(null);
+            setRefreshTick((t) => t + 1);
+          }}
+          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#102B50] text-white text-xs font-bold uppercase tracking-wider hover:bg-[#174A85] transition-colors cursor-pointer"
+        >
+          <RefreshCw className="w-4 h-4" />
+          <span>Try Again</span>
+        </button>
+      </div>
+    );
+  }
 
   if (!property) {
     return (
@@ -90,23 +147,17 @@ export const PropertyDetailPage = () => {
     );
   }
 
+  const bucket = matchCategoryBucket(property.category);
   const categoryRoute =
-    property.category === 'Villas'
+    bucket === 'villas'
       ? '/villas'
-      : property.category === 'Office Space' || property.category === 'Commercial'
+      : bucket === 'commercial'
       ? '/commercial'
-      : property.category === 'Plots'
+      : bucket === 'plots'
       ? '/plots'
       : '/flats';
 
-  const categoryName =
-    property.category === 'Villas'
-      ? 'Luxury Villas'
-      : property.category === 'Office Space' || property.category === 'Commercial'
-      ? 'Commercial Spaces'
-      : property.category === 'Plots'
-      ? 'Plotted Lands'
-      : 'Residential Flats';
+  const categoryName = property.category || 'Properties';
 
   const images = property.images || [];
 
@@ -198,73 +249,88 @@ export const PropertyDetailPage = () => {
           {/* ======================================================== */}
           {/* 1. LARGE PROPERTY IMAGE GALLERY                          */}
           {/* ======================================================== */}
-          <div className="mb-10">
-            {/* Main Large Photo */}
-            <div className="relative h-80 sm:h-[460px] rounded-2xl overflow-hidden bg-slate-900 shadow-inner group mb-3">
-              <img
-                src={images[activePhotoIdx] || images[0]}
-                alt={`${property.name} Showcase Photo ${activePhotoIdx + 1}`}
-                decoding="async"
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  e.currentTarget.src =
-                    'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80';
-                }}
-                className="w-full h-full object-cover transition-all duration-500"
-              />
+          {images.length > 0 && (
+            <div className="mb-10">
+              {/* Main Large Photo */}
+              <div className="relative h-80 sm:h-[460px] rounded-2xl overflow-hidden bg-slate-900 shadow-inner group mb-3">
+                <img
+                  src={images[activePhotoIdx] || images[0]}
+                  alt={`${property.name} Showcase Photo ${activePhotoIdx + 1}`}
+                  decoding="async"
+                  onClick={() => setIsLightboxOpen(true)}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src =
+                      'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80';
+                  }}
+                  className="w-full h-full object-cover transition-all duration-500 cursor-zoom-in"
+                />
 
-              {/* Prev / Next Chevrons on Main Image */}
+                {/* Prev / Next Chevrons on Main Image */}
+                {images.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handlePrevPhoto}
+                      aria-label="Previous Photo"
+                      className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 text-white backdrop-blur-sm flex items-center justify-center hover:bg-[#C6A15B] hover:text-[#102B50] transition-all cursor-pointer opacity-90 sm:opacity-80 hover:opacity-100"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextPhoto}
+                      aria-label="Next Photo"
+                      className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 text-white backdrop-blur-sm flex items-center justify-center hover:bg-[#C6A15B] hover:text-[#102B50] transition-all cursor-pointer opacity-90 sm:opacity-80 hover:opacity-100"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </>
+                )}
+
+                {/* Counter & Expand Controls */}
+                <div className="absolute top-4 right-4 flex items-center gap-2">
+                  <div className="px-3 py-1 rounded-full bg-black/60 backdrop-blur-sm text-xs font-semibold text-white">
+                    Photo {activePhotoIdx + 1} of {images.length}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsLightboxOpen(true)}
+                    aria-label="View larger image"
+                    title="View larger image"
+                    className="p-2 rounded-full bg-black/60 hover:bg-[#C6A15B] text-white hover:text-[#102B50] backdrop-blur-sm transition-colors cursor-pointer"
+                  >
+                    <Maximize2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Thumbnail Strip */}
               {images.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handlePrevPhoto}
-                    aria-label="Previous Photo"
-                    className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 text-white backdrop-blur-sm flex items-center justify-center hover:bg-[#C6A15B] hover:text-[#102B50] transition-all cursor-pointer opacity-80 hover:opacity-100"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleNextPhoto}
-                    aria-label="Next Photo"
-                    className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 text-white backdrop-blur-sm flex items-center justify-center hover:bg-[#C6A15B] hover:text-[#102B50] transition-all cursor-pointer opacity-80 hover:opacity-100"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
-                </>
+                <div className="grid grid-cols-4 sm:grid-cols-6 gap-3">
+                  {images.map((imgUrl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setActivePhotoIdx(idx)}
+                      className={`h-20 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                        idx === activePhotoIdx
+                          ? 'border-[#C6A15B] ring-2 ring-[#C6A15B]/30 scale-[0.98]'
+                          : 'border-transparent opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <img
+                        src={imgUrl}
+                        alt={`Thumbnail ${idx + 1}`}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
               )}
-
-              {/* Counter Badge */}
-              <div className="absolute top-4 right-4 px-3 py-1 rounded-full bg-black/60 backdrop-blur-sm text-xs font-semibold text-white">
-                Photo {activePhotoIdx + 1} of {images.length}
-              </div>
             </div>
-
-            {/* Thumbnail Strip */}
-            {images.length > 1 && (
-              <div className="grid grid-cols-4 sm:grid-cols-6 gap-3">
-                {images.map((imgUrl, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setActivePhotoIdx(idx)}
-                    className={`h-20 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
-                      idx === activePhotoIdx
-                        ? 'border-[#C6A15B] ring-2 ring-[#C6A15B]/30 scale-[0.98]'
-                        : 'border-transparent opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <img
-                      src={imgUrl}
-                      alt={`Thumbnail ${idx + 1}`}
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          )}
 
           {/* ======================================================== */}
           {/* 2. SPECS & DETAILS (8 Cols) vs ACTION DECK (4 Cols)     */}
@@ -402,6 +468,17 @@ export const PropertyDetailPage = () => {
                       </span>
                     </div>
                   )}
+
+                  {(property.customDetails || []).map((detail) => (
+                    <div key={detail.id || detail.detail_name}>
+                      <span className="text-[11px] font-bold text-slate-400 uppercase block mb-1">
+                        {detail.detail_name}
+                      </span>
+                      <span className="text-xs font-bold text-slate-700">
+                        {detail.detail_value}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
 
@@ -412,21 +489,39 @@ export const PropertyDetailPage = () => {
                     <span className="text-xs font-bold uppercase tracking-wider text-[#174A85]">
                       Developer Profile & Background
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
-                      {builderData.badge}
-                    </span>
+                    {builderData.badge && (
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                        {builderData.badge}
+                      </span>
+                    )}
                   </div>
 
                   <h3 className="text-lg font-bold text-[#102B50] font-heading mb-1">
-                    {builderData.name} (Est. {builderData.established})
+                    {builderData.name}
+                    {builderData.established ? ` (Est. ${builderData.established})` : ''}
                   </h3>
-                  <p className="text-xs text-[#C6A15B] font-semibold italic mb-2">
-                    "{builderData.tagline}"
-                  </p>
-                  <p className="text-xs text-slate-600 leading-relaxed mb-3">
-                    Headquartered in {builderData.headquarters}, renowned for landmark projects including{' '}
-                    <span className="font-semibold text-[#102B50]">{builderData.notableProjects}</span>.
-                  </p>
+                  {builderData.tagline && (
+                    <p className="text-xs text-[#C6A15B] font-semibold italic mb-2">
+                      &ldquo;{builderData.tagline}&rdquo;
+                    </p>
+                  )}
+                  {(builderData.headquarters || builderData.notableProjects) && (
+                    <p className="text-xs text-slate-600 leading-relaxed mb-3">
+                      {builderData.headquarters ? `Headquartered in ${builderData.headquarters}` : ''}
+                      {builderData.headquarters && builderData.notableProjects ? ', ' : ''}
+                      {builderData.notableProjects ? (
+                        <>
+                          renowned for landmark projects including{' '}
+                          <span className="font-semibold text-[#102B50]">
+                            {builderData.notableProjects}
+                          </span>
+                          .
+                        </>
+                      ) : builderData.headquarters ? (
+                        '.'
+                      ) : null}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -451,8 +546,8 @@ export const PropertyDetailPage = () => {
               )}
             </div>
 
-            {/* Right Action Deck (Sticky 4 Cols) */}
-            <div className="lg:col-span-4 bg-slate-50 p-6 sm:p-8 rounded-3xl border border-slate-200 sticky top-28 space-y-6">
+            {/* Right Action Deck (Sticky 4 Cols on Desktop) */}
+            <div className="lg:col-span-4 bg-slate-50 p-6 sm:p-8 rounded-3xl border border-slate-200 lg:sticky lg:top-28 space-y-6">
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider text-[#174A85] block mb-1">
                   Confidential Advisory Deck
@@ -501,8 +596,9 @@ export const PropertyDetailPage = () => {
                 type="button"
                 onClick={() =>
                   openEnquiryModal(
-                    `Site Visit - ${property.name}`,
-                    property.category || 'Flats'
+                    property.name,
+                    property.category || 'Flats',
+                    `Please schedule a private site visit for ${property.name}.`,
                   )
                 }
                 className="w-full py-3 rounded-xl border border-slate-300 hover:bg-white text-slate-700 text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer"
@@ -543,6 +639,13 @@ export const PropertyDetailPage = () => {
         </div>
 
         {/* ======================================================== */}
+        {/* 2.5 HOME LOAN EMI CALCULATOR (Prefilled with Property)   */}
+        {/* ======================================================== */}
+        <div className="mt-12">
+          <HomeLoanEmiCalculator key={property.id} property={property} compact />
+        </div>
+
+        {/* ======================================================== */}
         {/* 3. RELATED PROPERTIES SECTION                            */}
         {/* ======================================================== */}
         {relatedProperties.length > 0 && (
@@ -568,6 +671,57 @@ export const PropertyDetailPage = () => {
           </div>
         )}
       </div>
+
+      {/* Larger-Format Image Lightbox Modal */}
+      {isLightboxOpen && images.length > 0 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${property.name} gallery preview`}
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setIsLightboxOpen(false)}
+            aria-label="Close image preview"
+            className="absolute top-4 right-4 p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+          >
+            <X className="w-6 h-6" />
+          </button>
+
+          {images.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={handlePrevPhoto}
+                aria-label="Previous Photo"
+                className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/10 hover:bg-[#C6A15B] text-white hover:text-[#102B50] transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-6 h-6" />
+              </button>
+              <button
+                type="button"
+                onClick={handleNextPhoto}
+                aria-label="Next Photo"
+                className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/10 hover:bg-[#C6A15B] text-white hover:text-[#102B50] transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-6 h-6" />
+              </button>
+            </>
+          )}
+
+          <div className="max-w-5xl w-full flex flex-col items-center gap-3">
+            <img
+              src={images[activePhotoIdx] || images[0]}
+              alt={`${property.name} Full View ${activePhotoIdx + 1}`}
+              className="max-h-[82vh] w-auto max-w-full rounded-xl object-contain shadow-2xl"
+            />
+            <span className="text-xs font-semibold text-slate-300">
+              {property.name} — Photo {activePhotoIdx + 1} of {images.length}
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

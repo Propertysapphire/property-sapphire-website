@@ -13,6 +13,7 @@ export const MobileDrawer = () => {
     { label: 'Luxury Villas', path: '/villas' },
     { label: 'Commercial Office Spaces', path: '/commercial' },
     { label: 'Plots & Land Developments', path: '/plots' },
+    { label: 'Home Loan EMI Calculator', path: '/emi-calculator' },
     { label: 'About Us', path: '/about' },
     { label: 'Contact Us', path: '/contact' },
   ];

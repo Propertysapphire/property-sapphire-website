@@ -7,6 +7,7 @@ export const ModalProvider = ({ children }) => {
   const [isEnquiryModalOpen, setIsEnquiryModalOpen] = useState(false);
   const [activePropertyName, setActivePropertyName] = useState('');
   const [activeCategory, setActiveCategory] = useState('Flats');
+  const [activeMessage, setActiveMessage] = useState('');
 
   // Video Player Modal State
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
@@ -16,11 +17,15 @@ export const ModalProvider = ({ children }) => {
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
 
   // Enquiry Modal Actions
-  const openEnquiryModal = useCallback((propertyName = '', category = 'Flats') => {
-    setActivePropertyName(propertyName);
-    setActiveCategory(category || 'Flats');
-    setIsEnquiryModalOpen(true);
-  }, []);
+  const openEnquiryModal = useCallback(
+    (propertyName = '', category = 'Flats', initialMessage = '') => {
+      setActivePropertyName(propertyName);
+      setActiveCategory(category || 'Flats');
+      setActiveMessage(initialMessage || '');
+      setIsEnquiryModalOpen(true);
+    },
+    [],
+  );
 
   const closeEnquiryModal = useCallback(() => {
     setIsEnquiryModalOpen(false);
@@ -54,6 +59,7 @@ export const ModalProvider = ({ children }) => {
         isEnquiryModalOpen,
         activePropertyName,
         activeCategory,
+        activeMessage,
         openEnquiryModal,
         closeEnquiryModal,
         isVideoModalOpen,

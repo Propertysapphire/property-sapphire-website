@@ -29,7 +29,7 @@ export const FlatCard = ({ flat, className = '' }) => {
           </div>
 
           {/* Project Title with Link */}
-          <Link to={`/property/${flat.id}`} className="block">
+          <Link to={`/properties/${flat.id}`} className="block">
             <h3 className="text-xl font-bold text-[#102B50] group-hover:text-[#174A85] transition-colors mb-1.5 font-heading">
               {flat.name}
             </h3>
@@ -97,7 +97,7 @@ export const FlatCard = ({ flat, className = '' }) => {
 
           <div className="flex items-center gap-2">
             <Link
-              to={`/property/${flat.id}`}
+              to={`/properties/${flat.id}`}
               className="px-3.5 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors whitespace-nowrap"
             >
               View Details
@@ -105,7 +105,7 @@ export const FlatCard = ({ flat, className = '' }) => {
 
             <button
               type="button"
-              onClick={() => openEnquiryModal(flat.name, 'Flats')}
+              onClick={() => openEnquiryModal(flat.name, flat.category || 'Flats')}
               className="px-3.5 py-2 rounded-lg bg-[#102B50] hover:bg-[#174A85] text-white text-xs font-bold tracking-wide transition-all shadow hover:shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <span>Get Best Price</span>

@@ -1,23 +1,55 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, ChevronDown } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { fetchCategories, fetchProjects } from '../../services/api';
+import { matchCategoryBucket } from '../../services/propertyMapper';
+import { getProjectCityNames } from '../../utils/locationUtils';
 
 export const PropertySearch = ({ className = '' }) => {
   const navigate = useNavigate();
   const { showToast } = useToast();
 
+  const [categories, setCategories] = useState([]);
+  const [cities, setCities] = useState([]);
   const [propertyType, setPropertyType] = useState('Flats');
   const [location, setLocation] = useState('all');
   const [budget, setBudget] = useState('all');
 
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.allSettled([
+      fetchCategories({ status: true, limit: 100 }, { signal: controller.signal }),
+      fetchProjects({ limit: 100 }, { signal: controller.signal }),
+    ]).then(([catRes, projRes]) => {
+      if (controller.signal.aborted) return;
+      if (catRes.status === 'fulfilled' && catRes.value?.items?.length) {
+        setCategories(catRes.value.items);
+        setPropertyType(catRes.value.items[0].name);
+      }
+      if (projRes.status === 'fulfilled' && projRes.value?.items?.length) {
+        setCities(getProjectCityNames(projRes.value.items));
+      }
+    });
+    return () => controller.abort();
+  }, []);
+
   const handleSearch = (e) => {
     e.preventDefault();
 
+    const bucket = matchCategoryBucket(propertyType);
     let targetRoute = '/flats';
-    if (propertyType === 'Villas') targetRoute = '/villas';
-    else if (propertyType === 'Office Space') targetRoute = '/commercial';
-    else if (propertyType === 'Plots') targetRoute = '/plots';
+    if (bucket === 'villas') targetRoute = '/villas';
+    else if (bucket === 'commercial') targetRoute = '/commercial';
+    else if (bucket === 'plots') targetRoute = '/plots';
+    else {
+      const matched = categories.find(
+        (c) => c.name.toLowerCase() === propertyType.toLowerCase(),
+      );
+      if (matched?.slug) {
+        targetRoute = `/category/${matched.slug}`;
+      }
+    }
 
     const params = new URLSearchParams();
     if (location !== 'all') params.append('location', location);
@@ -53,10 +85,20 @@ export const PropertySearch = ({ className = '' }) => {
               onChange={(e) => setPropertyType(e.target.value)}
               className="w-full pl-3.5 pr-8 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-[#102B50] focus:outline-none focus:border-[#C6A15B] appearance-none cursor-pointer"
             >
-              <option value="Flats">Residential Flats</option>
-              <option value="Villas">Luxury Villas</option>
-              <option value="Office Space">Commercial Offices</option>
-              <option value="Plots">Residential Plots</option>
+              {categories.length > 0 ? (
+                categories.map((cat) => (
+                  <option key={cat.id} value={cat.name}>
+                    {cat.name}
+                  </option>
+                ))
+              ) : (
+                <>
+                  <option value="Flats">Residential Flats</option>
+                  <option value="Villas">Luxury Villas</option>
+                  <option value="Office Space">Commercial Offices</option>
+                  <option value="Plots">Residential Plots</option>
+                </>
+              )}
             </select>
             <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
@@ -78,11 +120,11 @@ export const PropertySearch = ({ className = '' }) => {
               className="w-full pl-3.5 pr-8 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-[#102B50] focus:outline-none focus:border-[#C6A15B] appearance-none cursor-pointer"
             >
               <option value="all">All Major Cities</option>
-              <option value="Bengaluru">Bengaluru</option>
-              <option value="Mumbai">Mumbai</option>
-              <option value="Delhi NCR">Delhi NCR & Gurgaon</option>
-              <option value="Pune">Pune</option>
-              <option value="Hyderabad">Hyderabad</option>
+              {cities.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
             </select>
             <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
