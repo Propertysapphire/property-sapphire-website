@@ -104,7 +104,9 @@ export function fetchProjects(
     skip = 0,
     limit = 20,
     categoryId,
+    builderId,
     location,
+    city,
     status,
     isFeatured,
     search,
@@ -117,7 +119,9 @@ export function fetchProjects(
       skip,
       limit,
       category_id: categoryId,
+      builder_id: builderId,
       location,
+      city,
       status,
       is_featured: isFeatured,
       search,
@@ -288,5 +292,25 @@ export function updateEnquiryStatus(enquiryId, status) {
 export function deleteEnquiry(enquiryId) {
   return request(`/api/enquiries/${enquiryId}`, {
     method: "DELETE",
+  });
+}
+
+export function fetchBuilders(
+  { skip = 0, limit = 100, status = true, search } = {},
+  options = {},
+) {
+  return request("/api/builders", {
+    params: { skip, limit, status, search },
+    signal: options.signal,
+  });
+}
+
+export function fetchTestimonials(
+  { skip = 0, limit = 20, status = true } = {},
+  options = {},
+) {
+  return request("/api/testimonials", {
+    params: { skip, limit, status },
+    signal: options.signal,
   });
 }

@@ -1,28 +1,94 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { AlertCircle, ArrowRight, RefreshCw, Sparkles } from 'lucide-react';
 import LuxuryDivider from '../components/common/LuxuryDivider';
 import PropertySearch from '../components/common/PropertySearch';
 import BuildersMarquee from '../components/sections/BuildersMarquee';
 import VideoShowcase from '../components/sections/VideoShowcase';
 import TestimonialsSection from '../components/sections/TestimonialsSection';
 import WhyChooseUs from '../components/sections/WhyChooseUs';
+import HomeLoanEmiCalculator from '../components/sections/HomeLoanEmiCalculator';
 import EnquiryCallout from '../components/sections/EnquiryCallout';
 import FlatCard from '../components/cards/FlatCard';
 import VillaCard from '../components/cards/VillaCard';
 import CommercialCard from '../components/cards/CommercialCard';
 import PlotCard from '../components/cards/PlotCard';
+import PropertyCard from '../components/cards/PropertyCard';
 import { useModalContext } from '../context/ModalContext';
-import PROPERTY_DATA from '../services/propertyData';
+import { fetchProjects } from '../services/api';
+import { mapProjectToFrontend, matchCategoryBucket } from '../services/propertyMapper';
 
 export const HomePage = () => {
   const { openEnquiryModal } = useModalContext();
 
-  // Overview subset: 3 featured properties per category
-  const featuredFlats = PROPERTY_DATA?.flats?.slice(0, 3) || [];
-  const featuredVillas = PROPERTY_DATA?.villas?.slice(0, 3) || [];
-  const featuredCommercial = PROPERTY_DATA?.commercial?.slice(0, 3) || [];
-  const featuredPlots = PROPERTY_DATA?.plots?.slice(0, 3) || [];
+  const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchProjects({ limit: 100, sortBy: 'newest' }, { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setProjects((res?.items || []).map(mapProjectToFrontend).filter(Boolean));
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setError(err?.message || 'Unable to load properties.');
+          setLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [refreshTick]);
+
+  const {
+    featuredFlats,
+    featuredVillas,
+    featuredCommercial,
+    featuredPlots,
+    customCategorySections,
+  } = useMemo(() => {
+    const sortFeaturedFirst = (list) =>
+      [...list].sort((a, b) => Number(b.isFeatured) - Number(a.isFeatured));
+
+    const buckets = { flats: [], villas: [], commercial: [], plots: [] };
+    const customMap = new Map();
+
+    for (const item of projects) {
+      const bucket = matchCategoryBucket(item.category);
+      if (buckets[bucket]) {
+        buckets[bucket].push(item);
+      } else {
+        const key = item.category || 'Featured Properties';
+        if (!customMap.has(key)) {
+          customMap.set(key, {
+            name: key,
+            slug:
+              item.categorySlug ||
+              key.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+            items: [],
+          });
+        }
+        customMap.get(key).items.push(item);
+      }
+    }
+
+    const customSections = Array.from(customMap.values()).map((section) => ({
+      ...section,
+      items: sortFeaturedFirst(section.items).slice(0, 3),
+    }));
+
+    return {
+      featuredFlats: sortFeaturedFirst(buckets.flats).slice(0, 3),
+      featuredVillas: sortFeaturedFirst(buckets.villas).slice(0, 3),
+      featuredCommercial: sortFeaturedFirst(buckets.commercial).slice(0, 3),
+      featuredPlots: sortFeaturedFirst(buckets.plots).slice(0, 3),
+      customCategorySections: customSections,
+    };
+  }, [projects]);
 
   return (
     <div className="bg-white">
@@ -94,149 +160,260 @@ export const HomePage = () => {
       <BuildersMarquee />
 
       {/* ======================================================== */}
+      {/* API ERROR STATE (IF PROJECTS FAIL TO LOAD)               */}
+      {/* ======================================================== */}
+      {!loading && error && (
+        <section className="py-12 bg-white">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center py-10 bg-slate-50 rounded-2xl border border-slate-200">
+              <AlertCircle className="w-8 h-8 text-rose-500 mx-auto mb-2" />
+              <p className="text-sm text-slate-600 mb-4">{error}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  setError(null);
+                  setRefreshTick((t) => t + 1);
+                }}
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#102B50] text-white text-xs font-bold cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Retry
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ======================================================== */}
       {/* 3. FEATURED RESIDENTIAL FLATS SECTION                    */}
       {/* ======================================================== */}
-      <section className="py-20 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-14">
-            <span className="text-xs font-bold uppercase tracking-widest text-[#C6A15B] mb-2 block">
-              Premium Residential Enclaves
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#102B50] font-heading mb-3">
-              FEATURED RESIDENTIAL PROJECTS
-            </h2>
-            <LuxuryDivider />
-            <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-              Find your ideal home from some of the most promising residential developments.
-            </p>
-          </div>
+      {(loading || featuredFlats.length > 0) && (
+        <section className="py-20 bg-white">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-3xl mx-auto mb-14">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#C6A15B] mb-2 block">
+                Premium Residential Enclaves
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#102B50] font-heading mb-3">
+                FEATURED RESIDENTIAL FLATS
+              </h2>
+              <LuxuryDivider />
+              <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+                Find your ideal home from some of the most promising residential developments.
+              </p>
+            </div>
 
-          {/* 3 Featured Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
-            {featuredFlats.map((flat) => (
-              <FlatCard key={flat.id} flat={flat} />
-            ))}
-          </div>
+            {loading ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-96 rounded-2xl bg-slate-100 animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                {featuredFlats.map((flat) => (
+                  <FlatCard key={flat.id} flat={flat} />
+                ))}
+              </div>
+            )}
 
-          <div className="text-center">
-            <Link
-              to="/flats"
-              className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full border-2 border-[#102B50] text-[#102B50] hover:bg-[#102B50] hover:text-white font-bold text-xs uppercase tracking-wider transition-all"
-            >
-              <span>View All 6 Residential Flats</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+            <div className="text-center">
+              <Link
+                to="/flats"
+                className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full border-2 border-[#102B50] text-[#102B50] hover:bg-[#102B50] hover:text-white font-bold text-xs uppercase tracking-wider transition-all"
+              >
+                <span>View All Residential Flats</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ======================================================== */}
       {/* 4. FEATURED LUXURY VILLAS SECTION                        */}
       {/* ======================================================== */}
-      <section className="py-20 bg-[#F5F7FA] border-t border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-14">
-            <span className="text-xs font-bold uppercase tracking-widest text-[#C6A15B] mb-2 block">
-              Private Estates & Presidential Residences
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#102B50] font-heading mb-3">
-              EXCLUSIVE LUXURY VILLAS
-            </h2>
-            <LuxuryDivider />
-            <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-              Experience exceptional living with thoughtfully designed luxury villas and private gardens.
-            </p>
-          </div>
+      {(loading || featuredVillas.length > 0) && (
+        <section className="py-20 bg-[#F5F7FA] border-t border-slate-200/80">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-3xl mx-auto mb-14">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#C6A15B] mb-2 block">
+                Private Estates & Presidential Residences
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#102B50] font-heading mb-3">
+                EXCLUSIVE LUXURY VILLAS
+              </h2>
+              <LuxuryDivider />
+              <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+                Experience exceptional living with thoughtfully designed luxury villas and private gardens.
+              </p>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
-            {featuredVillas.map((villa) => (
-              <VillaCard key={villa.id} villa={villa} />
-            ))}
-          </div>
+            {loading ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-96 rounded-2xl bg-slate-200/70 animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                {featuredVillas.map((villa) => (
+                  <VillaCard key={villa.id} villa={villa} />
+                ))}
+              </div>
+            )}
 
-          <div className="text-center">
-            <Link
-              to="/villas"
-              className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-[#102B50] hover:bg-[#174A85] text-white font-bold text-xs uppercase tracking-wider transition-all shadow-md"
-            >
-              <span>Explore All 6 Luxury Villa Estates</span>
-              <ArrowRight className="w-4 h-4 text-[#C6A15B]" />
-            </Link>
+            <div className="text-center">
+              <Link
+                to="/villas"
+                className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-[#102B50] hover:bg-[#174A85] text-white font-bold text-xs uppercase tracking-wider transition-all shadow-md"
+              >
+                <span>Explore All Luxury Villa Estates</span>
+                <ArrowRight className="w-4 h-4 text-[#C6A15B]" />
+              </Link>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ======================================================== */}
       {/* 5. COMMERCIAL PROPERTY HIGHLIGHTS                        */}
       {/* ======================================================== */}
-      <section className="py-20 bg-white border-t border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-14">
-            <span className="text-xs font-bold uppercase tracking-widest text-[#174A85] mb-2 block">
-              Corporate Headquarters & Tech Parks
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#102B50] font-heading mb-3">
-              PREMIUM COMMERCIAL & OFFICE SPACES
-            </h2>
-            <LuxuryDivider />
-            <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-              Find the right commercial property for your business, investment, or expansion.
-            </p>
-          </div>
+      {(loading || featuredCommercial.length > 0) && (
+        <section className="py-20 bg-white border-t border-slate-200/80">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-3xl mx-auto mb-14">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#174A85] mb-2 block">
+                Corporate Headquarters & Tech Parks
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#102B50] font-heading mb-3">
+                PREMIUM COMMERCIAL & OFFICE SPACES
+              </h2>
+              <LuxuryDivider />
+              <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+                Find the right commercial property for your business, investment, or expansion.
+              </p>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
-            {featuredCommercial.map((c) => (
-              <CommercialCard key={c.id} commercial={c} />
-            ))}
-          </div>
+            {loading ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-96 rounded-2xl bg-slate-100 animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                {featuredCommercial.map((c) => (
+                  <CommercialCard key={c.id} commercial={c} />
+                ))}
+              </div>
+            )}
 
-          <div className="text-center">
-            <Link
-              to="/commercial"
-              className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full border-2 border-[#102B50] text-[#102B50] hover:bg-[#102B50] hover:text-white font-bold text-xs uppercase tracking-wider transition-all"
-            >
-              <span>Explore All 6 Commercial Campuses</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+            <div className="text-center">
+              <Link
+                to="/commercial"
+                className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full border-2 border-[#102B50] text-[#102B50] hover:bg-[#102B50] hover:text-white font-bold text-xs uppercase tracking-wider transition-all"
+              >
+                <span>Explore All Commercial Campuses</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ======================================================== */}
       {/* 6. FEATURED PLOTS & LAND DEVELOPMENTS                    */}
       {/* ======================================================== */}
-      <section className="py-20 bg-[#F5F7FA] border-t border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-14">
-            <span className="text-xs font-bold uppercase tracking-widest text-emerald-700 mb-2 block">
-              Clear-Title Plotted Developments
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#102B50] font-heading mb-3">
-              FIND THE PERFECT PLOT FOR YOUR FUTURE
-            </h2>
-            <LuxuryDivider />
-            <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-              Curated residential plotted developments with verified statutory approvals and gated infrastructure.
-            </p>
-          </div>
+      {(loading || featuredPlots.length > 0) && (
+        <section className="py-20 bg-[#F5F7FA] border-t border-slate-200/80">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-3xl mx-auto mb-14">
+              <span className="text-xs font-bold uppercase tracking-widest text-emerald-700 mb-2 block">
+                Clear-Title Plotted Developments
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#102B50] font-heading mb-3">
+                FIND THE PERFECT PLOT FOR YOUR FUTURE
+              </h2>
+              <LuxuryDivider />
+              <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+                Curated residential plotted developments with verified statutory approvals and gated infrastructure.
+              </p>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
-            {featuredPlots.map((plot) => (
-              <PlotCard key={plot.id} plot={plot} />
-            ))}
-          </div>
+            {loading ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-96 rounded-2xl bg-slate-200/70 animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                {featuredPlots.map((plot) => (
+                  <PlotCard key={plot.id} plot={plot} />
+                ))}
+              </div>
+            )}
 
-          <div className="text-center">
-            <Link
-              to="/plots"
-              className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-[#102B50] hover:bg-[#174A85] text-white font-bold text-xs uppercase tracking-wider transition-all shadow-md"
-            >
-              <span>Explore All 6 Plotted Land Assets</span>
-              <ArrowRight className="w-4 h-4 text-[#C6A15B]" />
-            </Link>
+            <div className="text-center">
+              <Link
+                to="/plots"
+                className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-[#102B50] hover:bg-[#174A85] text-white font-bold text-xs uppercase tracking-wider transition-all shadow-md"
+              >
+                <span>Explore All Plotted Land Assets</span>
+                <ArrowRight className="w-4 h-4 text-[#C6A15B]" />
+              </Link>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
+
+      {/* ======================================================== */}
+      {/* DYNAMIC CUSTOM CATEGORIES (e.g. Movie Theater, etc.)     */}
+      {/* ======================================================== */}
+      {!loading &&
+        customCategorySections.map((section, idx) => (
+          <section
+            key={section.name}
+            className={`py-20 border-t border-slate-200/80 ${
+              idx % 2 === 0 ? 'bg-white' : 'bg-[#F5F7FA]'
+            }`}
+          >
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="text-center max-w-3xl mx-auto mb-14">
+                <span className="text-xs font-bold uppercase tracking-widest text-[#C6A15B] mb-2 block">
+                  Curated Property Collection
+                </span>
+                <h2 className="text-3xl sm:text-4xl font-extrabold text-[#102B50] font-heading mb-3 uppercase">
+                  {section.name}
+                </h2>
+                <LuxuryDivider />
+                <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+                  Explore verified {section.name} opportunities curated by Property Sapphire.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                {section.items.map((item) => (
+                  <PropertyCard key={item.id} property={item} />
+                ))}
+              </div>
+
+              {section.slug && (
+                <div className="text-center">
+                  <Link
+                    to={`/category/${section.slug}`}
+                    className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full border-2 border-[#102B50] text-[#102B50] hover:bg-[#102B50] hover:text-white font-bold text-xs uppercase tracking-wider transition-all"
+                  >
+                    <span>Explore All {section.name}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              )}
+            </div>
+          </section>
+        ))}
 
       {/* ======================================================== */}
       {/* 7. PROPERTY VIDEO SHOWCASE                               */}
@@ -254,7 +431,12 @@ export const HomePage = () => {
       <WhyChooseUs />
 
       {/* ======================================================== */}
-      {/* 10. ENQUIRY CALLOUT BANNER                               */}
+      {/* 10. HOME LOAN EMI CALCULATOR                             */}
+      {/* ======================================================== */}
+      <HomeLoanEmiCalculator />
+
+      {/* ======================================================== */}
+      {/* 11. ENQUIRY CALLOUT BANNER                               */}
       {/* ======================================================== */}
       <EnquiryCallout />
     </div>

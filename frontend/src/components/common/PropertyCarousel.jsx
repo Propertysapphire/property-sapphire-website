@@ -64,7 +64,7 @@ export const PropertyCarousel = ({ images = [], projectName = 'Property' }) => {
             type="button"
             onClick={handlePrev}
             aria-label="Previous Image"
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-slate-900/60 backdrop-blur-sm text-white flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-[#C6A15B] hover:text-[#102B50] transition-all cursor-pointer shadow-md"
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-slate-900/60 backdrop-blur-sm text-white flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-[#C6A15B] hover:text-[#102B50] transition-all cursor-pointer shadow-md"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -72,7 +72,7 @@ export const PropertyCarousel = ({ images = [], projectName = 'Property' }) => {
             type="button"
             onClick={handleNext}
             aria-label="Next Image"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-slate-900/60 backdrop-blur-sm text-white flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-[#C6A15B] hover:text-[#102B50] transition-all cursor-pointer shadow-md"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-slate-900/60 backdrop-blur-sm text-white flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-[#C6A15B] hover:text-[#102B50] transition-all cursor-pointer shadow-md"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

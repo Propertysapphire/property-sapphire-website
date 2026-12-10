@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   MapPin,
@@ -13,21 +13,50 @@ import {
 import LuxuryDivider from '../components/common/LuxuryDivider';
 import { useLeadContext } from '../context/LeadContext';
 import { useToast } from '../context/ToastContext';
+import { fetchCategories, fetchProjects } from '../services/api';
+import { ResponsiveDropdown } from '../components/common/ResponsiveDropdown';
+import { getProjectCityNames, normalizeCityName } from '../utils/locationUtils';
+import {
+  filterProjectsByCategory,
+  filterProjectsByLocation,
+} from '../utils/propertySelectionUtils';
 
 export const ContactPage = () => {
   const { addLead } = useLeadContext();
   const { showToast } = useToast();
 
+  const [categories, setCategories] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [loadingOptions, setLoadingOptions] = useState(true);
+
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [category, setCategory] = useState('Flats');
+  const [category, setCategory] = useState('');
+  const [propertyName, setPropertyName] = useState('');
   const [location, setLocation] = useState('');
   const [message, setMessage] = useState('');
 
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedLead, setSubmittedLead] = useState(null);
+  const categoryProjects = filterProjectsByCategory(projects, category);
+  const availableLocations = getProjectCityNames(categoryProjects);
+  const matchingProjects = filterProjectsByLocation(categoryProjects, location);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.allSettled([
+      fetchCategories({ status: true, limit: 100 }, { signal: controller.signal }),
+      fetchProjects({ limit: 100 }, { signal: controller.signal }),
+    ]).then(([catRes, projRes]) => {
+      if (controller.signal.aborted) return;
+      if (catRes.status === 'fulfilled') setCategories(catRes.value?.items || []);
+      if (projRes.status === 'fulfilled') setProjects(projRes.value?.items || []);
+      setLoadingOptions(false);
+    });
+    return () => controller.abort();
+  }, []);
 
   const validate = () => {
     const errs = {};
@@ -46,6 +75,18 @@ export const ContactPage = () => {
     if (!phone.trim() || !indianMobileRegex.test(cleanPhone)) {
       errs.phone =
         'Please enter a valid 10-digit Indian mobile number (starts with 6, 7, 8, or 9).';
+    }
+
+    if (!category.trim()) {
+      errs.category = 'Please select a property category.';
+    }
+
+    if (!location.trim()) {
+      errs.location = 'Preferred location is required.';
+    }
+
+    if (!propertyName.trim()) {
+      errs.propertyName = 'Please select a property name.';
     }
 
     setErrors(errs);
@@ -68,15 +109,17 @@ export const ContactPage = () => {
         email: email.trim(),
         phone: formattedPhone,
         category,
-        location: location.trim() || 'Any Prime Destination',
-        propertyName: 'Contact Page Inquiry',
-        message: message.trim() || 'Inquiry submitted from Contact Page.',
+        location: location.trim(),
+        propertyName: propertyName.trim(),
+        message: message.trim(),
       });
 
       setSubmittedLead(created);
       setFullName('');
       setEmail('');
       setPhone('');
+      setCategory('');
+      setPropertyName('');
       setLocation('');
       setMessage('');
       setErrors({});
@@ -274,32 +317,118 @@ export const ContactPage = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                        Preferred Category
+                        Property Category <span className="text-red-500">*</span>
                       </label>
                       <select
                         value={category}
-                        onChange={(e) => setCategory(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white focus:outline-none focus:border-[#C6A15B] cursor-pointer"
+                        onChange={(e) => {
+                          const nextCategory = e.target.value;
+                          setCategory(nextCategory);
+                          setPropertyName('');
+                          const nextLocations = getProjectCityNames(
+                            filterProjectsByCategory(projects, nextCategory),
+                          );
+                          if (
+                            location &&
+                            !nextLocations.includes(normalizeCityName(location))
+                          ) {
+                            setLocation('');
+                          }
+                          if (errors.category) setErrors((p) => ({ ...p, category: null }));
+                        }}
+                        disabled={isSubmitting || loadingOptions}
+                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold bg-white focus:outline-none cursor-pointer ${
+                          errors.category
+                            ? 'border-red-500 bg-red-50/50'
+                            : 'border-slate-200 focus:border-[#C6A15B]'
+                        }`}
                       >
-                        <option value="Flats">Residential Flats & Apartments</option>
-                        <option value="Villas">Exclusive Luxury Villas</option>
-                        <option value="Office Space">Commercial Offices & SEZ</option>
-                        <option value="Plots">Residential Plots & Land</option>
+                        <option value="">
+                          {loadingOptions ? 'Loading categories...' : 'Select a category...'}
+                        </option>
+                        {categories.map((cat) => (
+                          <option key={cat.id} value={cat.name}>
+                            {cat.name}
+                          </option>
+                        ))}
                       </select>
+                      {errors.category && (
+                        <p className="text-xs text-red-600 mt-1 font-medium">{errors.category}</p>
+                      )}
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                        Preferred Location
+                      <label
+                        id="contact-location-label"
+                        htmlFor="contact-location"
+                        className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1"
+                      >
+                        Preferred Location <span className="text-red-500">*</span>
                       </label>
-                      <input
-                        type="text"
+                      <ResponsiveDropdown
+                        id="contact-location"
+                        labelId="contact-location-label"
                         value={location}
-                        onChange={(e) => setLocation(e.target.value)}
-                        placeholder="e.g. Central Bengaluru, Mumbai"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#C6A15B]"
+                        options={availableLocations.map((city) => ({
+                          id: city,
+                          value: city,
+                          label: city,
+                        }))}
+                        placeholder={
+                          loadingOptions
+                            ? 'Loading locations...'
+                            : availableLocations.length
+                              ? 'Select a location...'
+                              : 'No locations available...'
+                        }
+                        disabled={
+                          isSubmitting ||
+                          loadingOptions ||
+                          availableLocations.length === 0
+                        }
+                        hasError={Boolean(errors.location)}
+                        onChange={(selectedLocation) => {
+                          setLocation(selectedLocation);
+                          setPropertyName('');
+                          if (errors.location) setErrors((p) => ({ ...p, location: null }));
+                        }}
                       />
+                      {errors.location && (
+                        <p className="text-xs text-red-600 mt-1 font-medium">{errors.location}</p>
+                      )}
                     </div>
+                  </div>
+
+                  {/* Property Name */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                      Property Name <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={propertyName}
+                      onChange={(e) => {
+                        setPropertyName(e.target.value);
+                        if (errors.propertyName) setErrors((p) => ({ ...p, propertyName: null }));
+                      }}
+                      disabled={isSubmitting || loadingOptions}
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold bg-white focus:outline-none cursor-pointer ${
+                        errors.propertyName
+                          ? 'border-red-500 bg-red-50/50'
+                          : 'border-slate-200 focus:border-[#C6A15B]'
+                      }`}
+                    >
+                      <option value="">
+                        {loadingOptions ? 'Loading properties...' : 'Select a property...'}
+                      </option>
+                      {matchingProjects.map((proj) => (
+                        <option key={proj.id} value={proj.name}>
+                          {proj.name}
+                        </option>
+                      ))}
+                    </select>
+                    {errors.propertyName && (
+                      <p className="text-xs text-red-600 mt-1 font-medium">{errors.propertyName}</p>
+                    )}
                   </div>
 
                   {/* Message */}

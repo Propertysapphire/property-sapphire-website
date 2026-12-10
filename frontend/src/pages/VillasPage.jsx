@@ -1,17 +1,17 @@
 import React, { useState, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Layers } from 'lucide-react';
+import { AlertCircle, ArrowRight, Layers, RefreshCw } from 'lucide-react';
 import LuxuryDivider from '../components/common/LuxuryDivider';
 import PropertyFilters from '../components/common/PropertyFilters';
 import VillaCard from '../components/cards/VillaCard';
 import { useModalContext } from '../context/ModalContext';
-import PROPERTY_DATA from '../services/propertyData';
-
-const ALL_VILLAS = PROPERTY_DATA?.villas || [];
+import { useCategoryProperties } from '../hooks/useCategoryProperties';
+import { getProjectCityNames } from '../utils/locationUtils';
 
 export const VillasPage = () => {
   const [searchParams] = useSearchParams();
   const { openEnquiryModal } = useModalContext();
+  const { properties: ALL_VILLAS, loading, error, retry } = useCategoryProperties('villas');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [locationFilter, setLocationFilter] = useState(
@@ -23,9 +23,8 @@ export const VillasPage = () => {
   const [sortBy, setSortBy] = useState('default');
 
   const cities = useMemo(() => {
-    const set = new Set(ALL_VILLAS.map((v) => v.city || 'Bengaluru'));
-    return ['All', ...Array.from(set)];
-  }, []);
+    return ['All', ...getProjectCityNames(ALL_VILLAS)];
+  }, [ALL_VILLAS]);
 
   const filteredVillas = useMemo(() => {
     return ALL_VILLAS
@@ -57,7 +56,7 @@ export const VillasPage = () => {
         if (sortBy === 'name-asc') return a.name.localeCompare(b.name);
         return 0;
       });
-  }, [searchQuery, locationFilter, budgetFilter, sortBy]);
+  }, [ALL_VILLAS, searchQuery, locationFilter, budgetFilter, sortBy]);
 
   const handleResetFilters = () => {
     setSearchQuery('');
@@ -125,7 +124,29 @@ export const VillasPage = () => {
           </button>
         </div>
 
-        {filteredVillas.length === 0 ? (
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-16">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-96 rounded-2xl bg-slate-200/70 animate-pulse" />
+            ))}
+          </div>
+        ) : error ? (
+          <div className="py-16 text-center bg-white rounded-3xl border border-slate-200 my-8 p-6">
+            <AlertCircle className="w-12 h-12 mx-auto text-rose-500 mb-3" />
+            <h3 className="text-lg font-bold text-[#102B50] mb-1 font-heading">
+              Unable to load luxury villas
+            </h3>
+            <p className="text-xs text-slate-500 mb-6 max-w-sm mx-auto">{error}</p>
+            <button
+              type="button"
+              onClick={retry}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#102B50] text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Try Again
+            </button>
+          </div>
+        ) : filteredVillas.length === 0 ? (
           <div className="py-20 text-center bg-white rounded-3xl border border-slate-200 my-8">
             <Layers className="w-12 h-12 mx-auto text-slate-300 mb-3" />
             <h3 className="text-lg font-bold text-[#102B50] mb-1 font-heading">

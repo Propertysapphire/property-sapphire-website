@@ -1,8 +1,44 @@
-import React from 'react';
-import PROPERTY_DATA from '../../services/propertyData';
+import React, { useEffect, useState } from 'react';
+import { fetchBuilders } from '../../services/api';
 
 export const BuildersMarquee = () => {
-  const builders = PROPERTY_DATA?.builders || [];
+  const [builders, setBuilders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchBuilders({ status: true, limit: 100 }, { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setBuilders(res?.items || []);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setError(err?.message || 'Unable to load developers.');
+          setLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, []);
+
+  if (loading) {
+    return (
+      <section className="py-12 bg-slate-50 border-y border-slate-200/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-4 overflow-hidden">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-16 w-56 rounded-xl bg-slate-200/70 animate-pulse shrink-0" />
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  if (error || builders.length === 0) {
+    return null;
+  }
 
   return (
     <section className="py-12 bg-slate-50 border-y border-slate-200/80 overflow-hidden">

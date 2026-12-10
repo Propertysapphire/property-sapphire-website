@@ -117,6 +117,11 @@ export const Footer = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/emi-calculator" className="hover:text-[#C6A15B] transition-colors">
+                  Home Loan EMI Calculator
+                </Link>
+              </li>
+              <li>
                 <Link to="/about" className="hover:text-[#C6A15B] transition-colors">
                   About Property Sapphire
                 </Link>
